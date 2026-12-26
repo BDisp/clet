@@ -1,0 +1,30 @@
+name: Verify macOS ARM64
+on:
+  push:
+    branches: [verify/macos15-208]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DisableRealDriverIO: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 016e829e728062cec1ada9a979c53883b26b61c6
+          persist-credentials: false
+      - run: test "$(uname -m)" = arm64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+          dotnet-quality: preview
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release -p:Version=1.0.0-ci.208
+      - run: dotnet publish src/Clet -c Release -r osx-arm64 --self-contained -p:PublishAot=true -p:Version=1.0.0-ci.208 -o publish/osx-arm64
+      - run: |
+          file publish/osx-arm64/clet
+          lipo -verify_arch arm64 publish/osx-arm64/clet
+          publish/osx-arm64/clet --help
+      - run: dotnet run --project tests/Clet.SmokeTests --no-build -c Release
