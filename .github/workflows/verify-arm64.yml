@@ -20,11 +20,22 @@ jobs:
         with:
           dotnet-version: '10.x'
           dotnet-quality: preview
-      - run: dotnet restore
-      - run: dotnet build --no-restore -c Release -p:Version=1.0.0-ci.208
-      - run: dotnet publish src/Clet -c Release -r osx-arm64 --self-contained -p:PublishAot=true -p:Version=1.0.0-ci.208 -o publish/osx-arm64
+      - name: Check release overrides
+        id: stable
+        continue-on-error: true
+        run: |
+          dotnet build -c Release -p:TerminalGuiVersion=2.6.0 -p:TerminalGuiEditorVersion=2.5.7 -p:Version=1.0.0-ci.208
+          dotnet publish src/Clet -c Release -r osx-arm64 --self-contained -p:PublishAot=true -p:TerminalGuiVersion=2.6.0 -p:TerminalGuiEditorVersion=2.5.7 -p:Version=1.0.0-ci.208 -o publish/osx-arm64
+      - name: Compile pinned dependencies separately if stable inputs fail
+        if: steps.stable.outcome == 'failure'
+        run: |
+          dotnet restore
+          dotnet build --no-restore -c Release -p:Version=1.0.0-ci.208
+          dotnet restore Clet.slnx -r osx-arm64 -p:PublishAot=true -p:SelfContained=true -p:Version=1.0.0-ci.208
+          dotnet publish src/Clet --no-restore -c Release -r osx-arm64 --self-contained -p:PublishAot=true -p:Version=1.0.0-ci.208 -o publish/osx-arm64
       - run: |
           file publish/osx-arm64/clet
           lipo -verify_arch arm64 publish/osx-arm64/clet
           publish/osx-arm64/clet --help
       - run: dotnet run --project tests/Clet.SmokeTests --no-build -c Release
+
